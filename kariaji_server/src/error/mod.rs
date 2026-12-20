@@ -6,7 +6,7 @@ use serde::Serialize;
 pub mod auth;
 pub mod user;
 
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ApiErrorResponse {
     pub code: &'static str,
     #[serde(skip_serializing_if = "serde_json::Value::is_null")]

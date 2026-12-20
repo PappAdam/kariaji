@@ -2,7 +2,6 @@ use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{Json, extract::State, http::StatusCode};
 use axum_extra::extract::CookieJar;
 use serde::Deserialize;
-use utoipa::ToSchema;
 
 use crate::{
     AppState,
@@ -15,28 +14,12 @@ use crate::{
     session::create_user_session,
 };
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
 pub struct LoginUser {
-    #[schema(example = "john.doe@example.com")]
     pub email: String,
-    #[schema(example = "super_secret_password")]
     pub password: String,
 }
 
-#[utoipa::path(
-    post,
-    path = "/auth/login",
-    tag = "Authentication",
-    request_body = LoginUser,
-    responses(
-        (status = 200, description = "Login successful", headers(
-            ("Set-Cookie" = String, description = "The session_id cookie containing the UUID token")
-        )),
-        (status = 400, description = "Bad Request (e.g., Missing password hash in DB)"),
-        (status = 401, description = "Invalid email or password"),
-        (status = 500, description = "Internal Server Error")
-    )
-)]
 pub async fn create_session(
     State(state): State<AppState>,
     jar: CookieJar,

@@ -15,19 +15,11 @@ pub mod me;
 pub mod recovery;
 pub mod status;
 
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Serialize)]
 pub struct HealthResponse {
     pub status: &'static str,
 }
 
-#[utoipa::path(
-    get,
-    path = "/health",
-    tag = "Health",
-    responses(
-        (status = 200, description = "Service is healthy", body = HealthResponse)
-    )
-)]
 pub async fn health_check() -> (StatusCode, Json<HealthResponse>) {
     (StatusCode::OK, Json(HealthResponse { status: "ok" }))
 }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-#[derive(Debug, Serialize, Deserialize, FromRow, utoipa::ToSchema, Clone)]
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
 pub struct DbUser {
     pub id: i64,
     pub given_name: String,
@@ -16,16 +16,15 @@ pub struct DbUser {
     pub pfp_url: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, FromRow, utoipa::ToSchema, Clone)]
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
 pub struct DbSessionToken {
-    #[schema(value_type = String)]
     pub token: Uuid,
     pub user_id: i64,
     pub expires_at: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Serialize, Deserialize, FromRow, utoipa::ToSchema, Clone)]
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
 pub struct DbMessage {
     pub id: i64,
     pub sender_id: i64,
@@ -34,7 +33,7 @@ pub struct DbMessage {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Serialize, Deserialize, FromRow, utoipa::ToSchema, Clone)]
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
 pub struct DbLog {
     pub id: i64,
     pub user_id: i64,

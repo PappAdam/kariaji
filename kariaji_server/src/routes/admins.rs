@@ -10,7 +10,7 @@ use crate::{
     error::{ApiRes, to_500},
 };
 
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[derive(Debug, Deserialize)]
 pub struct AdminFilter {
     pub name: Option<String>,
 }
@@ -19,16 +19,6 @@ pub fn admin_route() -> Router<AppState> {
     Router::new().route("/", get(get_admins))
 }
 
-#[utoipa::path(
-    get,
-    path = "/admins",
-    tag = "Admins",
-    params(AdminFilter),
-    responses(
-        (status = 200, description = "List of admins as JSONB objects", body = Vec<serde_json::Value>),
-        (status = 500, description = "Internal Server Error")
-    )
-)]
 pub async fn get_admins(
     State(state): State<AppState>,
     Query(filter): Query<AdminFilter>,

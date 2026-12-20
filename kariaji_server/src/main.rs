@@ -7,13 +7,8 @@ use sqlx::{
 };
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
-use utoipa::OpenApi;
-use utoipa_swagger_ui::SwaggerUi;
 
-use crate::{
-    cors::cors_layer,
-    routes::{admins, auth, me, recovery, routers},
-};
+use crate::{cors::cors_layer, routes::routers};
 
 pub mod cors;
 pub mod db;
@@ -21,18 +16,6 @@ pub mod error;
 pub mod extractors;
 pub mod routes;
 pub mod session;
-
-#[derive(OpenApi)]
-#[openapi(paths(
-    routes::health_check,
-    me::get_me,
-    admins::get_admins,
-    auth::register::register,
-    auth::login::create_session,
-    auth::logout::close_session,
-    recovery::submit_recovery,
-))]
-pub struct ApiDoc;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -81,7 +64,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = Router::new()
         .merge(routers())
-        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .layer(TraceLayer::new_for_http())
         .layer(cors_layer())
         .with_state(app_state);

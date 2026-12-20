@@ -3,7 +3,6 @@ use axum::{Json, extract::State, http::StatusCode};
 use axum_extra::extract::CookieJar;
 use password_hash::{SaltString, rand_core::OsRng};
 use serde::Deserialize;
-use utoipa::ToSchema;
 use validator::Validate;
 
 use crate::{
@@ -13,36 +12,18 @@ use crate::{
     session::create_user_session,
 };
 
-#[derive(Debug, Deserialize, ToSchema, Validate)]
+#[derive(Debug, Deserialize, Validate)]
 pub struct UserInfo {
-    #[schema(example = "John")]
     #[validate(length(min = 1))]
     pub given_name: String,
-    #[schema(example = "Doe")]
     #[validate(length(min = 1))]
     pub family_name: String,
-    #[schema(example = "john.doe@example.com")]
     #[validate(email)]
     pub email: String,
-    #[schema(example = "super_secret_password")]
     #[validate(length(min = 8))]
     pub password: String,
 }
 
-#[utoipa::path(
-    post,
-    path = "/auth/register",
-    tag = "Authentication",
-    request_body = UserInfo,
-    responses(
-        (status = 200, description = "User created successfully", body = DbUser, headers(
-            ("Set-Cookie" = String, description = "Session token cookie")
-        )),
-        (status = 400, description = "Validation failed or user already exists"),
-        (status = 500, description = "Internal Server Error")
-    ),
-    description = "Registers a new user, hashes their password, creates an initial session, and returns the user object along with a session cookie."
-)]
 pub async fn register(
     State(state): State<AppState>,
     jar: CookieJar,
