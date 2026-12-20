@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kariaji_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-kariaji}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - kariaji_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-kariaji}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build:
+      context: ./kariaji_server
+    container_name: kariaji_server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kariaji}
+      BIND_ADDR: 0.0.0.0:3000
+      ALLOWED_ORIGINS: http://localhost:4200,http://127.0.0.1:4200,http://localhost:3000
+      COOKIE_SECURE: "false"
+      RECOVERY_CODE: ${RECOVERY_CODE:-}
+      ENCRYPTION_KEY_CODE: ${ENCRYPTION_KEY_CODE:-}
+    ports:
+      - "3000:3000"
+
+  web:
+    image: nginx:alpine
+    container_name: kariaji_web
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      BACKEND_HOST: server
+      BACKEND_PORT: 3000
+    ports:
+      - "${WEB_PORT:-4200}:80"
+    volumes:
+      - ./kariaji_web/index.html:/usr/share/nginx/html/index.html:ro
+      - ./kariaji_web/login.html:/usr/share/nginx/html/login.html:ro
+      - ./kariaji_web/admins.html:/usr/share/nginx/html/admins.html:ro
+      - ./kariaji_web/fuckit.html:/usr/share/nginx/html/fuckit.html:ro
+      - ./kariaji_web/header.html:/usr/share/nginx/html/header.html:ro
+      - ./kariaji_web/recovery.html:/usr/share/nginx/html/recovery.html:ro
+      - ./kariaji_web/css:/usr/share/nginx/html/css:ro
+      - ./kariaji_web/js:/usr/share/nginx/html/js:ro
+      - ./kariaji_web/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+volumes:
+  kariaji_pgdata:
+

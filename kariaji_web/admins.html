@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="hu">
+
+<head>
+    <meta charset="utf-8">
+    <title>Elérhető adminok</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+    <div class="page">
+
+        <div id="app-shell" class="hidden">
+            <header class="site-header">
+            </header>
+
+            <div class="panel">
+                <h2 class="panel-title">Adminok keresése</h2>
+                <form id="admins-filter-form" class="inline-form">
+                    <input type="text" id="admin-name-filter" name="name" placeholder="Szűrés név alapján (üresen hagyva: összes)">
+                    <button type="submit" class="btn">Lekérdezés</button>
+                </form>
+
+                <p id="admins-status" class="status-line"></p>
+                <div id="admins-results"></div>
+
+                <p>Eskuszom amugy hogy nem csak statikusan bele van dobva hogy senki sem elerheto. Najo eskudni nem eskudnek meg ra, de mondjuk ugy, hogy fogadjunk egy... ohm. hm. majd mindjart kitalalom miben aztan befejezem. na mindegy a viccnek az lesz majd a lenyege hogy igy csinaltam, es ugyis elveszitem. Meg a vegere odaraktam volna hogy bizonyitsd hahaha. de nem. vagy majd de. nem tudom meg. majd megalmodom. aztan lehet elfelejtem.</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/admins.js"></script>
+    <script src="/js/header.js" data-active="admins" data-title="Elérhető adminok"></script>
+</body>
+
+</html>

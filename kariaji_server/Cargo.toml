@@ -1,0 +1,32 @@
+[package]
+name = "kariaji_server"
+version = "0.1.0"
+edition = "2024"
+default-run = "kariaji_server"
+
+[dependencies]
+axum = "0.8.9"
+axum-extra = { version = "0.12.5", features = ["cookie", "typed-header"] }
+tokio = { version = "1.49.0", features = ["full"] }
+tower-http = { version = "0.6.8", features = ["cors", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8.6", features = [
+    "postgres",
+    "runtime-tokio-rustls",
+    "migrate",
+    "chrono",
+    "uuid",
+    "json",
+] }
+dotenvy = "0.15.7"
+chrono = { version = "0.4", features = ["serde"] }
+argon2 = "0.5"
+password-hash = "0.5"
+uuid = { version = "1", features = ["v4", "fast-rng", "serde"] }
+time = { version = "0.3", features = ["serde", "formatting", "macros"] }
+validator = { version = "0.20", features = ["derive"] }
+utoipa = { version = "5.4.0", features = ["axum_extras", "chrono"] }
+utoipa-swagger-ui = { version = "9.0.2", features = ["axum"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

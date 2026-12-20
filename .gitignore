@@ -1,0 +1,23 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Rust / ESP-IDF build artifacts
+target/
+/kariaji_client/.embuild/
+/kariaji_client/Cargo.lock
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Editor
+.vscode/
+
+# Root word-list / scratch data files
+/*.txt
+/csaladnevek
+/keresztnevek
+/flowchart
+

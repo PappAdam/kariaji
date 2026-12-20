@@ -1,0 +1,22 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: kariaji_web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-4200}:80"
+    environment:
+      BACKEND_HOST: ${BACKEND_HOST:-host.docker.internal}
+      BACKEND_PORT: ${BACKEND_PORT:-3000}
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./login.html:/usr/share/nginx/html/login.html:ro
+      - ./admins.html:/usr/share/nginx/html/admins.html:ro
+      - ./fuckit.html:/usr/share/nginx/html/fuckit.html:ro
+      - ./header.html:/usr/share/nginx/html/header.html:ro
+      - ./recovery.html:/usr/share/nginx/html/recovery.html:ro
+      - ./css:/usr/share/nginx/html/css:ro
+      - ./js:/usr/share/nginx/html/js:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -1,0 +1,174 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kariaji</title>
+    <style type="text/css">
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0f0f23;
+            color: #cccccc;
+            font-family: ui-monospace, "Cascadia Mono", "Source Code Pro", Menlo, Consolas, monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            max-width: 44em;
+            margin: 0 auto;
+            padding: 1.5em 1em 2.5em;
+        }
+
+        h1 {
+            font-size: 1.15em;
+            font-weight: normal;
+            color: #00cc00;
+            text-shadow: 0 0 6px rgba(0, 204, 0, 0.45);
+            margin: 0 0 0.25em;
+        }
+
+        .subtitle {
+            color: #777799;
+            margin: 0 0 1.2em;
+        }
+
+        .scene {
+            margin: 0 0 1.4em;
+            padding: 0;
+            overflow-x: auto;
+            font-size: 13px;
+            line-height: 1.3;
+            color: #666680;
+        }
+
+        .star {
+            color: #cccc66;
+        }
+
+        .tree {
+            color: #007700;
+        }
+
+        .warm {
+            color: #b8864b;
+        }
+
+        .snow {
+            color: #8b9bb4;
+        }
+
+        .panel {
+            border: 1px solid #333340;
+            background: #101026;
+            padding: 1.1em 1.2em;
+        }
+
+        label {
+            display: block;
+            color: #00cc00;
+            margin-bottom: 0.25em;
+        }
+
+        label::before {
+            content: "> ";
+            color: #666680;
+        }
+
+        input[type="text"],
+        input[type="password"] {
+            width: 100%;
+            background: #0b0b1a;
+            color: #ffffff;
+            border: 1px solid #333340;
+            padding: 0.65em 0.75em;
+            margin-bottom: 1em;
+            font-family: inherit;
+            font-size: 1em;
+        }
+
+        input[type="text"]:focus,
+        input[type="password"]:focus {
+            outline: none;
+            border-color: #ffff66;
+            box-shadow: 0 0 6px rgba(255, 255, 102, 0.25);
+        }
+
+        button[type="submit"] {
+            background: transparent;
+            color: #00cc00;
+            border: 1px solid #009900;
+            padding: 0.55em 1.2em;
+            font-family: inherit;
+            font-size: 1em;
+            cursor: pointer;
+        }
+
+        button[type="submit"]:hover,
+        button[type="submit"]:focus {
+            color: #ffff66;
+            border-color: #ffff66;
+            text-shadow: 0 0 6px rgba(255, 255, 102, 0.5);
+            outline: none;
+        }
+
+        #server-resp {
+            margin: 1em 0 0;
+            min-height: 1.5em;
+            color: #ffff66;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Csatlakozz a wifihez</h1>
+    <p class="subtitle">
+        Lorem ipsum dolor sit amet consectetur adipisicing elit. Laudantium est omnis quaerat mollitia, adipisci minus
+        quo cum sed aspernatur ullam? Eligendi praesentium fugiat molestias tempora nisi quo, at nemo laborum.
+    </p>
+
+    <div class="panel">
+        <form id="the-form" action="/post" method="post" accept-charset="utf-8">
+            <label for="ssid">SSID</label>
+            <input type="text" id="ssid" name="ssid" maxlength="32" placeholder="my-home-wifi" required>
+
+            <label for="password">Jelszó</label>
+            <input type="password" id="password" name="password" maxlength="64" placeholder="(leave blank if open)">
+
+            <button type="submit">[Csatlakozás]</button>
+        </form>
+        <p id="server-resp"></p>
+    </div>
+
+    <script type="text/javascript">
+        let theForm = document.getElementById("the-form");
+        let serverResp = document.getElementById("server-resp");
+
+        theForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            let form = e.currentTarget;
+            let url = form.action;
+            serverResp.innerText = "> sending credentials...";
+
+            try {
+                let entries = Object.fromEntries(new FormData(form).entries());
+                let resp = await fetch(url, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                    },
+                    body: JSON.stringify(entries),
+                });
+                serverResp.innerText = "> " + await resp.text();
+            } catch (err) {
+                console.error(err);
+                serverResp.innerText = "> Request failed";
+            }
+        });
+    </script>
+</body>
+
+</html>

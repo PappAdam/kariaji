@@ -1,0 +1,237 @@
+from concurrent.futures import ProcessPoolExecutor
+from argon2 import PasswordHasher
+from uuid import uuid4
+import unicodedata
+import datetime
+import math
+from pathlib import Path
+import random
+
+from sentence_generator import general_mondat, load_lines
+
+csaladnevek = [n.lower().capitalize() for n in load_lines("csaladnevek", skip_header=True)]
+keresztnevek = load_lines("keresztnevek")
+
+user_count = 500
+
+users = [
+    f"{random.choice(csaladnevek)} {' '.join(random.sample(keresztnevek, 2 if random.randint(1, 10) > 7 else 1))}"
+    for _ in range(user_count)
+]
+
+permission_types = ["admin"] * 5 + ["user"] * 12 + ["premium"] * 3 + ["pickatchu owner"]
+user_permissions = [random.choice(permission_types) for _ in range(user_count)]
+
+start = datetime.datetime(2006, 4, 18)
+logtypes = [
+    "New Card",
+    "Card Activation",
+    "Card Deactivation",
+    "Card Used",
+    "Card Use Rejected",
+    "Password Changed",
+    "Email Change",
+    "Privilige Changed",
+    "Lock calibratoin",
+    "Box Defended",
+    "Box repaired",
+    "Quantom Reactor Bought",
+    "Holy power harvested",
+    "Mighty pickatchu aquired",
+    "Uh",
+    "General usage of the kariaji detected the return of thee astonishing wizarorous funcky monkey",
+    "Desperate monetization attempt regarding the display of anime tiddies",
+    "Foolish ambitions were put to rest",
+    "YES INDEED",
+    "Onkey possesed",
+    "Modarate creativity detected",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1&pp=ygUIcmlja3JvbGygBwE%3D",
+    "Rolling on the ricks",
+    "Ricking on the rolls",
+]
+
+card_logs = logtypes[:5]
+useful_other_logs = logtypes[5:11]
+random_shit = logtypes[11:]
+
+estimated_log_count = 10000
+dev = math.log10(estimated_log_count)
+
+elapsed_time_since_first = datetime.datetime.now() - start
+mean_time_betw_logs = elapsed_time_since_first.total_seconds() / estimated_log_count
+
+logs = []
+weighted_log_types = card_logs * 23 + useful_other_logs * 54 + random_shit
+current_time = start
+user_created = [None for _ in range(user_count)]
+
+pw_matches = [None for i in range(user_count)]
+possible_pw = ["V-unio-delta-v", "kőrözött-túró", "Pikatchu", "Csikicsoki", "Csokicsiki", "Nemtudomxd", "FOGADDMAREL", "Suresurejolesz", "Ketlepcsoskaleidoszkop", "Kentaurlábbeli"]
+
+messages = []
+
+admin_idx = [i for i in range(user_count) if user_permissions[i] == "admin"]
+for pw in possible_pw:
+    pw_matches[random.choice(admin_idx)] = pw
+
+i = 0
+while current_time < datetime.datetime.now():
+    ui = random.randint(0, i)
+    user = users[ui]
+    if not user_created[ui]:
+        user_created[ui] = current_time
+        logs.append((current_time, "User created", ui))
+        current_time += datetime.timedelta(seconds=random.randint(0, 60))
+
+    logs.append((current_time, random.choice(weighted_log_types), ui))
+    time_dev = random.gauss(mean_time_betw_logs, datetime.timedelta(hours=dev).total_seconds())
+    current_time += datetime.timedelta(seconds=time_dev)
+
+    if i < user_count - 1 and random.randint(1, 16) == 1:
+        i += 1
+
+    if random.randint(1, 2) == 1 and i > 10:
+        messages.append((current_time + datetime.timedelta(seconds=random.randint(0, 1800) - 900), general_mondat(random.randint(1, 8), pw_matches[ui]), ui, random.choice(admin_idx)))
+
+word_count = {}
+for (_, message, user_i, _) in [message for message in messages if user_permissions[message[2]] == "admin"]:
+    for word in message.split():
+        word = word.strip(".!,?")
+        if (word, user_i) not in word_count:
+            word_count[(word, user_i)] = 0
+        word_count[(word, user_i)] += 1
+
+words = sorted(word_count.items(), key=lambda x: x[1] if len(x[0][0]) >= 8 else 0, reverse=True)[:4]
+
+chosen_word = random.choice(words)
+
+admin_i = chosen_word[0][1]
+word = chosen_word[0][0].lower()
+word_len = len(word)
+capital_indexes = [random.randint(0, 1) for _ in range(word_len)]
+
+incremet_len = random.randint(1, 4)
+increment_start = random.randint(0, 1)
+
+password = "".join([word[i].upper() if capital_indexes[i] == 1 else word[i] for i in range(word_len)])
+
+if random.randint(0, 1) == 0:
+    password = "".join(map(str, range(increment_start, increment_start + incremet_len))) + password
+else:
+    password = password + "".join(map(str, range(increment_start, increment_start + incremet_len)))
+
+
+def make_password_hasher() -> PasswordHasher:
+    # Fast Argon2id params (m=8 KiB, t=1, p=1) so brute-forcing remains feasible while staying Argon2id-compatible.
+    return PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+
+
+def _hash_random_password(_: int) -> str:
+    return make_password_hasher().hash(str(uuid4()))
+
+
+def sql_str(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def fmt_ts(dt: datetime.datetime) -> str:
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt.isoformat()
+
+
+possible_email_ext = ["dobozka.hu", "dobozka.embi.hu", "kariraji.fasztudja.de", "randommegegy.eu"]
+
+
+def generate_email_from_name(ui: int, seen: set[str]) -> str:
+    normalized = unicodedata.normalize("NFKD", users[ui])
+    user_name = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    local_part = ".".join(map(str.lower, user_name.strip().split(" ")))
+    domain = random.choice(possible_email_ext)
+    candidate = f"{local_part}@{domain}"
+    suffix = 2
+    while candidate in seen:
+        candidate = f"{local_part}{suffix}@{domain}"
+        suffix += 1
+    seen.add(candidate)
+    return candidate
+
+
+def generate_passowrd() -> str:
+    return _hash_random_password(0)
+
+
+if __name__ == "__main__":
+    seen_emails: set[str] = set()
+    user_emails = [generate_email_from_name(i, seen_emails) for i in range(user_count)]
+
+    with ProcessPoolExecutor() as pool:
+        user_passwords = list(pool.map(_hash_random_password, range(user_count), chunksize=32))
+
+    user_passwords[admin_i] = make_password_hasher().hash(password)
+
+    migration_path = Path(__file__).resolve().parent / "migrations" / "20261215000000_generated_data.sql"
+    lines: list[str] = [
+        "-- Generated from generate_data.py",
+        "",
+        "CREATE TEMP TABLE _gen_user_map (",
+        "    idx INTEGER PRIMARY KEY,",
+        "    user_id BIGINT NOT NULL",
+        ") ON COMMIT DROP;",
+        "",
+        "DO $$",
+        "DECLARE",
+        "    v_user_id BIGINT;",
+        "BEGIN",
+    ]
+
+    for idx in range(user_count):
+        parts = users[idx].split(" ", 1)
+        family_name = parts[0]
+        given_name = parts[1] if len(parts) > 1 else parts[0]
+        created = user_created[idx] or start
+        ts = sql_str(fmt_ts(created))
+        email_sql = sql_str(user_emails[idx])
+        lines.append(
+            f"    INSERT INTO users (email, given_name, family_name, role, password_hash, created_at) "
+            f"VALUES ({email_sql}, {sql_str(given_name)}, {sql_str(family_name)}, "
+            f"{sql_str(user_permissions[idx])}, {sql_str(user_passwords[idx])}, {ts}) "
+            f"ON CONFLICT (email) DO NOTHING RETURNING id INTO v_user_id;"
+        )
+        lines.append(
+            f"    IF v_user_id IS NULL THEN SELECT id INTO v_user_id FROM users WHERE email = {email_sql}; END IF;"
+        )
+        lines.append(f"    INSERT INTO _gen_user_map (idx, user_id) VALUES ({idx}, v_user_id);")
+
+    lines.extend(["END $$;", ""])
+
+    if messages:
+        msg_values = [
+            f"({sender_i}, {recipient_i}, {sql_str(content)}, {sql_str(fmt_ts(ts))})"
+            for (ts, content, sender_i, recipient_i) in messages
+        ]
+        lines.append("INSERT INTO messages (sender_id, recipient_id, content, created_at)")
+        lines.append("SELECT s.user_id, r.user_id, v.content, v.created_at::timestamptz")
+        lines.append("FROM (VALUES")
+        lines.append(",\n".join(msg_values))
+        lines.append(") AS v(sender_idx, recipient_idx, content, created_at)")
+        lines.append("JOIN _gen_user_map s ON s.idx = v.sender_idx")
+        lines.append("JOIN _gen_user_map r ON r.idx = v.recipient_idx;")
+        lines.append("")
+
+    if logs:
+        log_values = [
+            f"({user_idx}, {sql_str(action)}, {sql_str(f'User: {users[user_idx]}')}, {sql_str(fmt_ts(ts))})"
+            for (ts, action, user_idx) in logs
+        ]
+        lines.append("INSERT INTO logs (user_id, action, details, created_at)")
+        lines.append("SELECT m.user_id, v.action, v.details, v.created_at::timestamptz")
+        lines.append("FROM (VALUES")
+        lines.append(",\n".join(log_values))
+        lines.append(") AS v(user_idx, action, details, created_at)")
+        lines.append("JOIN _gen_user_map m ON m.idx = v.user_idx;")
+        lines.append("")
+
+    migration_path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Wrote {migration_path} ({len(users)} users, {len(messages)} messages, {len(logs)} logs)")
+    print(f"Target admin: {user_emails[admin_i]} / {password}")

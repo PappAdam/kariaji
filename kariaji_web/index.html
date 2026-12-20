@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="hu">
+
+<head>
+    <meta charset="utf-8">
+    <title>Főoldal</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+    <div class="page">
+        <div id="auth-gate" class="auth-gate">&gt; munkamenet ellenőrzése...</div>
+
+        <div id="app-shell" class="hidden">
+            <header class="site-header">
+            </header>
+            
+            <div class="panel">
+                <h2 class="panel-title">Teljes mértékben létező személy adatai: </h2>
+                <table class="kv-table">
+                    <tbody>
+                        <tr>
+                            <th>Felhasználó ID</th>
+                            <td id="me-id">-</td>
+                        </tr>
+                        <tr>
+                            <th>Név</th>
+                            <td id="me-name">-</td>
+                        </tr>
+                        <tr>
+                            <th>E-mail cím</th>
+                            <td id="me-email">-</td>
+                        </tr>
+                        <tr>
+                            <th>Létrehozva</th>
+                            <td id="me-created">-</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="panel">
+                <h2 class="panel-title">Munkamenet kezelés</h2>
+                <div class="btn-row">
+                    <button type="button" id="logout-this" class="btn btn-secondary">Kilépés erről az eszközről</button>
+                    <button type="button" id="logout-all" class="btn btn-danger">Kilépés minden eszközről</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/dashboard.js"></script>
+    <script src="/js/header.js" data-active="overview" data-title="Áttekintés"></script>
+</body>
+
+</html>
