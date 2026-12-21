@@ -160,13 +160,26 @@ jobs:
       )
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Dokploy webhook
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Trigger Dokploy Deployment
         env:
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
           DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
         run: |
-          if [ -z "$DOKPLOY_WEBHOOK_URL" ]; then
-            echo "DOKPLOY_WEBHOOK_URL secret is not set." >&2
+          if [ -n "$DOKPLOY_API_KEY" ] && [ -n "$COMPOSE_ID" ]; then
+            curl -fsS -X POST "http://100.84.111.25:3000/api/compose.deploy" \
+              -H "Content-Type: application/json" \
+              -H "x-api-key: $DOKPLOY_API_KEY" \
+              -d "{\"composeId\": \"$COMPOSE_ID\"}"
+          elif [ -n "$DOKPLOY_WEBHOOK_URL" ]; then
+            curl -fsS -X POST "$DOKPLOY_WEBHOOK_URL"
+          else
+            echo "::error::Set DOKPLOY_API_KEY + DOKPLOY_COMPOSE_ID (or DOKPLOY_WEBHOOK_URL) in GitHub repository secrets!"
             exit 1
           fi
-          curl -fsS -X POST "$DOKPLOY_WEBHOOK_URL"
 

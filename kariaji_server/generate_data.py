@@ -1,3 +1,4 @@
+from typing_extensions import List, Tuple
 from concurrent.futures import ProcessPoolExecutor
 from argon2 import PasswordHasher
 from uuid import uuid4
@@ -60,7 +61,7 @@ dev = math.log10(estimated_log_count)
 elapsed_time_since_first = datetime.datetime.now() - start
 mean_time_betw_logs = elapsed_time_since_first.total_seconds() / estimated_log_count
 
-logs = []
+logs: List[Tuple[datetime.datetime, str, int]] = []
 weighted_log_types = card_logs * 23 + useful_other_logs * 54 + random_shit
 current_time = start
 user_created = [None for _ in range(user_count)]
@@ -75,7 +76,7 @@ for pw in possible_pw:
     pw_matches[random.choice(admin_idx)] = pw
 
 i = 0
-while current_time < datetime.datetime.now():
+while current_time < datetime.datetime.now() - datetime.timedelta(hours=4):
     ui = random.randint(0, i)
     user = users[ui]
     if not user_created[ui]:
@@ -106,6 +107,99 @@ words = sorted(word_count.items(), key=lambda x: x[1] if len(x[0][0]) >= 8 else 
 chosen_word = random.choice(words)
 
 admin_i = chosen_word[0][1]
+
+non_admin_candidates = [
+    idx for idx in range(user_count)
+    if user_permissions[idx] == "user" and user_created[idx] is not None
+]
+admin_candidates = [
+    idx for idx in admin_idx
+    if user_created[idx] is not None
+]
+incident_user_idx = random.choice(non_admin_candidates)
+incident_admin_idx = random.choice(admin_candidates)
+
+incident_user_first = users[incident_user_idx].split()[1]
+incident_admin_first = users[incident_admin_idx].split()[1]
+
+card_ts = (logs[-1][0] if logs else current_time) + datetime.timedelta(minutes=3)
+logs.append((card_ts, "Card Used", incident_user_idx))
+
+incident_messages = [
+    (
+        2,
+        incident_user_idx,
+        incident_admin_idx,
+        f"Szia, lehet, hogy sikerült a kártyámat a dobozba ejtve lezárni a dobozt. Ilyenkor mi lenne a teendő? {incident_user_first}",
+    ),
+    (
+        5,
+        incident_admin_idx,
+        incident_user_idx,
+        f"Kedves {incident_user_first}! Hogy? Mármint hogy ez annyira teljes mértékben életszerűtlen, hogy nem igaz... Recovery mode-ba próbáltad rakni? Csatlakoztál az internethez rajta egyáltalán? Üdv: {incident_admin_first}",
+    ),
+    (
+        8,
+        incident_user_idx,
+        incident_admin_idx,
+        f"Kedves {incident_admin_first}! Kikérem magamnak. Teljes mértékben életszerű, hiszen ez történt. Igen, próbáltam, csatlakoztam az internethez is, de nem működik. Dobálja az errorokat, hogy nincs elérhető admin.... Tisztelettel: {incident_user_first}",
+    ),
+    (
+        11,
+        incident_admin_idx,
+        incident_user_idx,
+        f"Kedves {incident_user_first}! ??? Rég nem ezt csinálja a recovery sequence. Az újat használod? {incident_admin_first}",
+    ),
+    (
+        14,
+        incident_user_idx,
+        incident_admin_idx,
+        f"Kedves {incident_admin_first}! Ne nézz már hülyének... De ha nem az újat használnám (amit nyilván használok, egyértelműen), mi lenne az aktiváló kötés? Üdv {incident_user_first}",
+    ),
+    (
+        17,
+        incident_admin_idx,
+        incident_user_idx,
+        "Az ujban csak a 0 es 11 kozti szamok legyenek igazak, ha azok: 1, 2, 3, 8. Kell segítség ezen kívül?",
+    ),
+    (
+        20,
+        incident_user_idx,
+        incident_admin_idx,
+        f"Kedves {incident_admin_first}! Hát... a 0 és a 11 benne van? Üdv: {incident_user_first}",
+    ),
+    (
+        22,
+        incident_admin_idx,
+        incident_user_idx,
+        "igen benne, de vége a műszakomnak. Basztass mást.",
+    ),
+    (
+        35,
+        incident_user_idx,
+        incident_admin_idx,
+        "Kiírt egy kódot, ezzel most mit kellene csináljak?",
+    ),
+    (
+        47,
+        incident_user_idx,
+        incident_admin_idx,
+        "Halló?",
+    ),
+    (
+        125,
+        incident_user_idx,
+        incident_admin_idx,
+        "... akkor majd januárban",
+    ),
+]
+
+for offset_min, sender_i, recipient_i, content in incident_messages:
+    messages.append((card_ts + datetime.timedelta(minutes=offset_min), content, sender_i, recipient_i))
+
+other_users = [idx for idx in range(user_count) if idx != incident_user_idx and user_created[idx] is not None]
+for extra_min in (60, 140):
+    logs.append((card_ts + datetime.timedelta(minutes=extra_min), random.choice(useful_other_logs), random.choice(other_users)))
 word = chosen_word[0][0].lower()
 word_len = len(word)
 capital_indexes = [random.randint(0, 1) for _ in range(word_len)]

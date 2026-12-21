@@ -16,6 +16,7 @@ services:
 
   server:
     image: ghcr.io/pappadam/kariaji-server:latest
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       postgres:
@@ -24,20 +25,21 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kariaji}
       BIND_ADDR: 0.0.0.0:3000
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       RECOVERY_CODE: ${RECOVERY_CODE:-}
       ENCRYPTION_KEY_CODE: ${ENCRYPTION_KEY_CODE:-}
 
   web:
     image: ghcr.io/pappadam/kariaji-web:latest
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       - server
     environment:
       BACKEND_HOST: server
       BACKEND_PORT: 3000
-    ports:
-      - "${WEB_PORT:-4200}:80"
+    expose:
+      - "80"
 
 volumes:
   kariaji_pgdata:
