@@ -1,5 +1,7 @@
 use core::convert::TryInto;
 use core::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use anyhow::anyhow;
 use esp_idf_svc::eventloop::EspSystemEventLoop;
@@ -20,13 +22,37 @@ const _: () = assert!(
 // Wi-Fi channel, between 1 and 11
 const CHANNEL: u8 = 11;
 
+#[derive(Debug)]
+pub enum WifiConnectError {
+    InvalidInput(&'static str),
+    ConnectionFailed(anyhow::Error),
+}
+
+impl fmt::Display for WifiConnectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidInput(msg) => f.write_str(msg),
+            Self::ConnectionFailed(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for WifiConnectError {}
+
+#[derive(Clone)]
 pub struct WifiService {
-    wifi: BlockingWifi<EspWifi<'static>>,
+    wifi: Arc<Mutex<BlockingWifi<EspWifi<'static>>>>,
+    connected: Arc<AtomicBool>,
+    started: Arc<AtomicBool>,
+    sta_ip: Arc<Mutex<Option<String>>>,
 }
 
 impl fmt::Debug for WifiService {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WifiService").finish_non_exhaustive()
+        f.debug_struct("WifiService")
+            .field("connected", &self.connected.load(Ordering::Relaxed))
+            .field("started", &self.started.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
     }
 }
 
@@ -41,32 +67,67 @@ impl WifiService {
 
         connect_wifi(&mut wifi)?;
 
-        Ok(Self { wifi })
+        let is_connected = wifi.is_connected().unwrap_or(false);
+        let is_started = wifi.is_started().unwrap_or(false);
+        let sta_ip = if is_connected {
+            read_sta_ip(&wifi)
+        } else {
+            None
+        };
+
+        Ok(Self {
+            wifi: Arc::new(Mutex::new(wifi)),
+            connected: Arc::new(AtomicBool::new(is_connected)),
+            started: Arc::new(AtomicBool::new(is_started)),
+            sta_ip: Arc::new(Mutex::new(sta_ip)),
+        })
     }
 
-    #[allow(dead_code)]
-    pub fn driver(&self) -> &BlockingWifi<EspWifi<'static>> {
-        &self.wifi
+    pub fn is_connected(&self) -> bool {
+        if let Ok(guard) = self.wifi.try_lock() {
+            let connected = guard.is_connected().unwrap_or(false);
+            self.connected.store(connected, Ordering::Relaxed);
+            return connected;
+        }
+        self.connected.load(Ordering::Relaxed)
     }
 
-    #[allow(dead_code)]
-    pub fn driver_mut(&mut self) -> &mut BlockingWifi<EspWifi<'static>> {
-        &mut self.wifi
+    pub fn is_started(&self) -> bool {
+        if let Ok(guard) = self.wifi.try_lock() {
+            let started = guard.is_started().unwrap_or(false);
+            self.started.store(started, Ordering::Relaxed);
+            return started;
+        }
+        self.started.load(Ordering::Relaxed)
     }
 
-    #[allow(dead_code)]
+    pub fn sta_ip(&self) -> Option<String> {
+        self.sta_ip.try_lock().ok().and_then(|guard| guard.clone())
+    }
+
     pub fn connect_to_network(
-        &mut self,
+        &self,
         client_ssid: &str,
         client_password: &str,
-    ) -> anyhow::Result<()> {
+    ) -> Result<Option<String>, WifiConnectError> {
+        if client_ssid.is_empty() {
+            return Err(WifiConnectError::InvalidInput(
+                "Client SSID cannot be empty",
+            ));
+        }
+        if !client_password.is_empty() && !(8..=64).contains(&client_password.len()) {
+            return Err(WifiConnectError::InvalidInput(
+                "Client password must be empty or 8-64 bytes",
+            ));
+        }
+
         let client_auth_method = auth_method_for(client_password);
-        let client_ssid = client_ssid
-            .try_into()
-            .map_err(|_| anyhow!("Client SSID is too long (max 32 bytes)"))?;
-        let client_password = client_password
-            .try_into()
-            .map_err(|_| anyhow!("Client password is too long (max 64 bytes)"))?;
+        let client_ssid = client_ssid.try_into().map_err(|_| {
+            WifiConnectError::InvalidInput("Client SSID is too long (max 32 bytes)")
+        })?;
+        let client_password = client_password.try_into().map_err(|_| {
+            WifiConnectError::InvalidInput("Client password is too long (max 64 bytes)")
+        })?;
 
         let wifi_configuration = wifi::Configuration::Mixed(
             ClientConfiguration {
@@ -78,24 +139,60 @@ impl WifiService {
             default_ap_config(),
         );
 
-        self.wifi.set_configuration(&wifi_configuration)?;
+        let mut wifi = self
+            .wifi
+            .lock()
+            .map_err(|_| WifiConnectError::ConnectionFailed(anyhow!("Wi-Fi lock poisoned")))?;
 
-        if !self.wifi.is_started()? {
-            self.wifi.start()?;
+        self.connected.store(false, Ordering::Relaxed);
+        if let Ok(mut ip_guard) = self.sta_ip.lock() {
+            *ip_guard = None;
+        }
+
+        let _ = wifi.disconnect();
+
+        wifi.set_configuration(&wifi_configuration)
+            .map_err(|err| WifiConnectError::ConnectionFailed(err.into()))?;
+
+        if !wifi
+            .is_started()
+            .map_err(|err| WifiConnectError::ConnectionFailed(err.into()))?
+        {
+            wifi.start()
+                .map_err(|err| WifiConnectError::ConnectionFailed(err.into()))?;
+            self.started.store(true, Ordering::Relaxed);
             info!("Wifi started");
         }
 
-        if let Err(err) = self.wifi.connect().and_then(|()| self.wifi.wait_netif_up()) {
+        if let Err(err) = wifi.connect().and_then(|()| wifi.wait_netif_up()) {
             warn!("Client Wi-Fi connection failed ({err:?}); restoring AP-only mode");
             let ap_conf = wifi::Configuration::AccessPoint(default_ap_config());
-            self.wifi.set_configuration(&ap_conf)?;
-            self.wifi.wait_netif_up()?;
-            return Err(err.into());
+            if let Err(restore_err) = wifi
+                .set_configuration(&ap_conf)
+                .and_then(|()| wifi.wait_netif_up())
+            {
+                warn!("Failed to restore AP-only mode: {restore_err:?}");
+            }
+            return Err(WifiConnectError::ConnectionFailed(err.into()));
         }
 
-        info!("Wifi connected and netif up");
-        Ok(())
+        let ip = read_sta_ip(&wifi);
+        self.connected.store(true, Ordering::Relaxed);
+        if let Ok(mut ip_guard) = self.sta_ip.lock() {
+            *ip_guard = ip.clone();
+        }
+
+        info!("Wifi connected and netif up (ip = {ip:?})");
+        Ok(ip)
     }
+}
+
+fn read_sta_ip(wifi: &BlockingWifi<EspWifi<'static>>) -> Option<String> {
+    wifi.wifi()
+        .sta_netif()
+        .get_ip_info()
+        .ok()
+        .map(|info| info.ip.to_string())
 }
 
 fn auth_method_for(password: &str) -> AuthMethod {

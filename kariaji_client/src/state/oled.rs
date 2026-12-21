@@ -81,9 +81,10 @@ impl StateTypeTrait for OledState {
             return;
         }
 
-        let wifi_status = if services.wifi.driver().is_connected().unwrap_or(false) {
+        let wifi_connected = services.wifi.is_connected();
+        let wifi_status = if wifi_connected {
             "WiFi: Connected"
-        } else if services.wifi.driver().is_started().unwrap_or(false) {
+        } else if services.wifi.is_started() {
             "WiFi: AP / Ready"
         } else {
             "WiFi: Offline"
@@ -97,6 +98,11 @@ impl StateTypeTrait for OledState {
         draw_line(&mut services.oled, 2, "SDA:21  SCL:22", style);
         draw_line(&mut services.oled, 3, "I2C:0x3C  SH1106", style);
         draw_line(&mut services.oled, 5, wifi_status, style);
+        if wifi_connected {
+            if let Some(ip) = services.wifi.sta_ip() {
+                draw_line(&mut services.oled, 6, &format!("IP: {ip}"), style);
+            }
+        }
         draw_line(&mut services.oled, 7, &tick_line, style);
 
         if let Err(err) = services.oled.flush() {

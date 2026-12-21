@@ -24,14 +24,25 @@ pub struct AppState {
     pub state: Arc<AtomicBool>,
 }
 
-fn parse_cookie_secure() -> bool {
-    match std::env::var("COOKIE_SECURE") {
+/// Parses a boolean environment variable, falling back to `default` if unset.
+fn parse_bool_env(name: &str, default: bool) -> bool {
+    match std::env::var(name) {
         Ok(val) => matches!(
             val.trim().to_ascii_lowercase().as_str(),
             "1" | "true" | "yes"
         ),
-        Err(_) => !cfg!(debug_assertions),
+        Err(_) => default,
     }
+}
+
+/// Drops and recreates the `public` schema so migrations start from a clean state.
+async fn reset_public_schema(pool: &PgPool) -> Result<(), sqlx::Error> {
+    tracing::warn!("RESET_DB_ON_START enabled; resetting public schema");
+    sqlx::query("DROP SCHEMA IF EXISTS public CASCADE")
+        .execute(pool)
+        .await?;
+    sqlx::query("CREATE SCHEMA public").execute(pool).await?;
+    Ok(())
 }
 
 #[tokio::main]
@@ -54,11 +65,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect_with(connect_opts)
         .await?;
 
+    if parse_bool_env("RESET_DB_ON_START", false) {
+        reset_public_schema(&pool).await?;
+    }
+
     sqlx::migrate!("./migrations").run(&pool).await?;
 
     let app_state = AppState {
         db: pool,
-        cookie_secure: parse_cookie_secure(),
+        cookie_secure: parse_bool_env("COOKIE_SECURE", !cfg!(debug_assertions)),
         state: Arc::new(AtomicBool::new(false)),
     };
 

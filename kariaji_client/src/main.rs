@@ -21,7 +21,7 @@ pub fn main() -> anyhow::Result<()> {
 
     let storage = StorageService::new(sys.nvs.clone())?;
     let wifi = WifiService::start(sys.modem, sys.sys_loop, sys.nvs)?;
-    let http_server = HttpServerService::start()?;
+    let http_server = HttpServerService::start(wifi.clone())?;
     let i2c_config = I2cConfig::new()
         .baudrate(I2C_BAUDRATE_KHZ.kHz().into())
         .sda_enable_pullup(true)
