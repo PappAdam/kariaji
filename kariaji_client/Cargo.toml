@@ -33,6 +33,7 @@ enum_dispatch = "0.3.13"
 sh1106 = "0.5"
 embedded-graphics = "0.8"
 mfrc522 = "0.8"
+embedded-svc = "0.29"
 
 [build-dependencies]
 embuild = "0.33.7"

@@ -1,3 +1,4 @@
+pub mod http_client;
 pub mod http_server;
 pub mod rfid;
 pub mod servo;
@@ -8,6 +9,8 @@ use core::fmt;
 
 use esp_idf_svc::hal::i2c::I2cDriver;
 use sh1106::prelude::{GraphicsMode, I2cInterface};
+
+use crate::services::http_client::HttpClientService;
 
 use self::http_server::HttpServerService;
 use self::rfid::RfidService;
@@ -22,6 +25,8 @@ pub struct Services {
     pub wifi: WifiService,
     #[allow(dead_code)]
     pub http_server: HttpServerService,
+    #[allow(dead_code)]
+    pub http_client: HttpClientService,
     #[allow(dead_code)]
     pub storage: StorageService,
     #[allow(dead_code)]

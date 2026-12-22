@@ -1,3 +1,4 @@
+pub mod connect_static;
 pub mod oled;
 pub mod rfid_test;
 pub mod servo_test;
@@ -9,6 +10,7 @@ use self::oled::OledState;
 use self::rfid_test::RfidTestState;
 use self::servo_test::ServoTestState;
 use crate::services::Services;
+use crate::state::connect_static::ConnectStaticState;
 
 const CAPACITY: usize = 10;
 const COMMAND_QUEUE_CAPACITY: usize = 10;
@@ -274,8 +276,13 @@ struct StateDesc {
 pub struct InitialState;
 
 impl StateTypeTrait for InitialState {
-    fn run(&mut self, _state_manager: &mut StateManager) {
-        std::thread::sleep(std::time::Duration::from_millis(100));
+    fn run(&mut self, state_manager: &mut StateManager) {
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        if state_manager.resources.services.wifi.is_connected() {
+            if let Err(err) = state_manager.resources.services.http_client.get_request() {
+                log::error!("HTTP GET failed: {err:?}");
+            }
+        }
     }
 }
 
@@ -287,6 +294,7 @@ pub enum State {
     Oled(OledState),
     ServoTest(ServoTestState),
     RfidTest(RfidTestState),
+    ConnectStatic(ConnectStaticState),
 }
 
 #[enum_dispatch(State)]

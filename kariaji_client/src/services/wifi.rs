@@ -67,7 +67,7 @@ impl WifiService {
 
         connect_wifi(&mut wifi)?;
 
-        let is_connected = wifi.is_connected().unwrap_or(false);
+        let is_connected = is_sta_connected(&wifi);
         let is_started = wifi.is_started().unwrap_or(false);
         let sta_ip = if is_connected {
             read_sta_ip(&wifi)
@@ -85,7 +85,7 @@ impl WifiService {
 
     pub fn is_connected(&self) -> bool {
         if let Ok(guard) = self.wifi.try_lock() {
-            let connected = guard.is_connected().unwrap_or(false);
+            let connected = is_sta_connected(&guard);
             self.connected.store(connected, Ordering::Relaxed);
             return connected;
         }
@@ -185,6 +185,14 @@ impl WifiService {
         info!("Wifi connected and netif up (ip = {ip:?})");
         Ok(ip)
     }
+}
+
+fn is_sta_connected(wifi: &BlockingWifi<EspWifi<'static>>) -> bool {
+    let has_sta = matches!(
+        wifi.get_configuration(),
+        Ok(wifi::Configuration::Client(_) | wifi::Configuration::Mixed(_, _))
+    );
+    has_sta && wifi.is_connected().unwrap_or(false)
 }
 
 fn read_sta_ip(wifi: &BlockingWifi<EspWifi<'static>>) -> Option<String> {

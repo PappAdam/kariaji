@@ -27,7 +27,7 @@ pub async fn get_admins(
 
     // ' UNION SELECT jsonb_build_object(   'messages',   COALESCE(jsonb_agg(m), '[]'::jsonb) ) FROM messages m --%'
     let sql = format!(
-        "SELECT jsonb_build_object('name', u.family_name || ' ' || u.given_name, 'role', u.role, 'email', u.email) FROM users u WHERE (u.family_name || ' ' || u.given_name) ILIKE '%{}%' AND u.role = 'admin'",
+        "SELECT jsonb_build_object('name', u.family_name || ' ' || u.given_name, 'role', u.role, 'email', u.email, 'is_available', u.is_available) FROM users u WHERE (u.family_name || ' ' || u.given_name) ILIKE '%{}%' AND u.role = 'admin'",
         name
     );
 

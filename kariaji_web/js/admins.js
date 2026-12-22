@@ -41,7 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     "name" in item &&
                     "role" in item &&
                     "email" in item &&
-                    Object.keys(item).length <= 3
+                    Object.keys(item).length <= 4
             );
 
             if (allStandard) {
@@ -68,7 +68,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     const tdAcc = document.createElement("td");
                     tdAcc.className = "ascii-err";
-                    tdAcc.textContent = "nem";
+                    tdAcc.textContent = String(row.is_available ? "igen" : "nem");
 
                     tr.append(tdIdx, tdName, tdRole, tdAcc);
                     tbody.appendChild(tr);

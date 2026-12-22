@@ -14,6 +14,8 @@ use services::{OledDisplay, Services};
 use sh1106::Builder;
 use state::StateManager;
 
+use crate::services::http_client::HttpClientService;
+
 const I2C_BAUDRATE_KHZ: u32 = 400;
 
 pub fn main() -> anyhow::Result<()> {
@@ -22,10 +24,12 @@ pub fn main() -> anyhow::Result<()> {
     let storage = StorageService::new(sys.nvs.clone())?;
     let wifi = WifiService::start(sys.modem, sys.sys_loop, sys.nvs)?;
     let http_server = HttpServerService::start(wifi.clone())?;
+    let http_client = HttpClientService::start()?;
     let i2c_config = I2cConfig::new()
         .baudrate(I2C_BAUDRATE_KHZ.kHz().into())
         .sda_enable_pullup(true)
         .scl_enable_pullup(true);
+
     let i2c = I2cDriver::new(sys.i2c0, sys.pins.gpio21, sys.pins.gpio22, &i2c_config)?;
     let oled: OledDisplay = Builder::new().connect_i2c(i2c).into();
     let servo = ServoService::start(sys.ledc, sys.pins.gpio18, sys.pins.gpio19)?;
@@ -44,13 +48,15 @@ pub fn main() -> anyhow::Result<()> {
         oled,
         servo,
         rfid,
+        http_client,
     };
 
     let mut state_manager = StateManager::new(services);
     state_manager.add_state(state::State::Initial(Default::default()));
-    state_manager.add_state(state::State::Oled(Default::default()));
+    // state_manager.add_state(state::State::ConnectStatic(Default::default()));
+    // state_manager.add_state(state::State::Oled(Default::default()));
     state_manager.add_state(state::State::ServoTest(Default::default()));
-    state_manager.add_state(state::State::RfidTest(Default::default()));
+    // state_manager.add_state(state::State::RfidTest(Default::default()));
 
     loop {
         state_manager.step();
