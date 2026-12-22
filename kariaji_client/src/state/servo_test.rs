@@ -1,21 +1,14 @@
-use std::io::{self, Write};
-use std::ptr;
 use std::sync::mpsc::{self, Receiver};
 
-use esp_idf_svc::sys::{
-    TickType_t, uart_driver_install, uart_is_driver_installed, uart_port_t_UART_NUM_0,
-    uart_read_bytes,
-};
 use log::{info, warn};
 
 use crate::{
     services::servo::ServoId,
     state::{StateManager, StateTypeTrait},
+    utils::spawn_uart_line_reader,
 };
 
-const UART_RX_BUF_SIZE: i32 = 256;
 const MAX_ANGLE_DEG: u8 = 180;
-const READER_THREAD_STACK_SIZE: usize = 4096;
 
 #[derive(Debug, Clone, Copy)]
 enum ServoTarget {
@@ -51,13 +44,10 @@ impl ServoTestState {
 
         print_help();
 
-        if let Err(err) = std::thread::Builder::new()
-            .name("servo-console".into())
-            .stack_size(READER_THREAD_STACK_SIZE)
-            .spawn(move || uart_reader_loop(tx))
-        {
-            warn!("ServoTest: failed to spawn serial input thread: {err:?}");
-        }
+        spawn_uart_line_reader("servo-console", move |line| match parse_command(line) {
+            Some(cmd) => tx.send(cmd).is_ok(),
+            None => true,
+        });
     }
 }
 
@@ -161,70 +151,6 @@ fn parse_command(line: &str) -> Option<ServoCommand> {
         _ => {
             warn!("Unrecognized command '{line}'. Example: `1 90` or `2 45` (type `help`).");
             None
-        }
-    }
-}
-
-fn uart_reader_loop(tx: mpsc::Sender<ServoCommand>) {
-    unsafe {
-        if !uart_is_driver_installed(uart_port_t_UART_NUM_0) {
-            let err = uart_driver_install(
-                uart_port_t_UART_NUM_0,
-                UART_RX_BUF_SIZE,
-                0,
-                0,
-                ptr::null_mut(),
-                0,
-            );
-            if err != 0 {
-                warn!("ServoTest: uart_driver_install failed with {err}");
-                return;
-            }
-        }
-    }
-
-    let mut line = String::new();
-    let mut byte = [0u8; 1];
-
-    loop {
-        let read = unsafe {
-            uart_read_bytes(
-                uart_port_t_UART_NUM_0,
-                byte.as_mut_ptr().cast(),
-                1,
-                TickType_t::MAX,
-            )
-        };
-        if read <= 0 {
-            continue;
-        }
-
-        match byte[0] {
-            b'\r' | b'\n' => {
-                if line.is_empty() {
-                    continue;
-                }
-                println!();
-                let trimmed = line.trim().to_owned();
-                line.clear();
-                if let Some(cmd) = parse_command(&trimmed) {
-                    if tx.send(cmd).is_err() {
-                        break;
-                    }
-                }
-            }
-            0x08 | 0x7f => {
-                if line.pop().is_some() {
-                    print!("\x08 \x08");
-                    let _ = io::stdout().flush();
-                }
-            }
-            b if b.is_ascii_graphic() || b == b' ' => {
-                line.push(b as char);
-                print!("{}", b as char);
-                let _ = io::stdout().flush();
-            }
-            _ => {}
         }
     }
 }

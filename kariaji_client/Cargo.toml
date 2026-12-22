@@ -37,3 +37,6 @@ embedded-svc = "0.29"
 
 [build-dependencies]
 embuild = "0.33.7"
+
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/esp_websocket_client", version = "1.*" }

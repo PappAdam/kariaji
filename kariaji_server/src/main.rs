@@ -5,6 +5,7 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use tokio::sync::broadcast;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
@@ -22,6 +23,8 @@ pub struct AppState {
     pub db: PgPool,
     pub cookie_secure: bool,
     pub state: Arc<AtomicBool>,
+    pub open_tx: broadcast::Sender<()>,
+    pub box_open_hash: String,
 }
 
 /// Parses a boolean environment variable, falling back to `default` if unset.
@@ -71,10 +74,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     sqlx::migrate!("./migrations").run(&pool).await?;
 
+    let (open_tx, _) = broadcast::channel(16);
+    let box_open_hash = std::env::var("BOX_OPEN_HASH")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if box_open_hash.is_empty() {
+        tracing::warn!("BOX_OPEN_HASH is not set; WebSocket open commands will not be sent");
+    }
+
     let app_state = AppState {
         db: pool,
         cookie_secure: parse_bool_env("COOKIE_SECURE", !cfg!(debug_assertions)),
         state: Arc::new(AtomicBool::new(false)),
+        open_tx,
+        box_open_hash,
     };
 
     let app = Router::new()

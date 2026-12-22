@@ -1,4 +1,7 @@
+pub mod box_control;
 pub mod connect_static;
+pub mod karnaugh;
+pub mod led_test;
 pub mod oled;
 pub mod rfid_test;
 pub mod servo_test;
@@ -6,6 +9,9 @@ pub mod startup;
 
 use enum_dispatch::enum_dispatch;
 
+use self::box_control::BoxControlState;
+use self::karnaugh::KarnaughState;
+use self::led_test::LedTestState;
 use self::oled::OledState;
 use self::rfid_test::RfidTestState;
 use self::servo_test::ServoTestState;
@@ -295,6 +301,11 @@ pub enum State {
     ServoTest(ServoTestState),
     RfidTest(RfidTestState),
     ConnectStatic(ConnectStaticState),
+    #[allow(dead_code)]
+    Karnaugh(KarnaughState),
+    #[allow(dead_code)]
+    LedTest(LedTestState),
+    BoxControl(BoxControlState),
 }
 
 #[enum_dispatch(State)]

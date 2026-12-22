@@ -1,9 +1,11 @@
 pub mod http_client;
 pub mod http_server;
+pub mod karnaugh;
 pub mod rfid;
 pub mod servo;
 pub mod storage;
 pub mod wifi;
+pub mod ws_client;
 
 use core::fmt;
 
@@ -13,10 +15,12 @@ use sh1106::prelude::{GraphicsMode, I2cInterface};
 use crate::services::http_client::HttpClientService;
 
 use self::http_server::HttpServerService;
+use self::karnaugh::KarnaughService;
 use self::rfid::RfidService;
 use self::servo::ServoService;
 use self::storage::StorageService;
 use self::wifi::WifiService;
+use self::ws_client::WsClientService;
 
 pub type OledDisplay = GraphicsMode<I2cInterface<I2cDriver<'static>>>;
 
@@ -35,6 +39,10 @@ pub struct Services {
     pub servo: ServoService,
     #[allow(dead_code)]
     pub rfid: RfidService,
+    #[allow(dead_code)]
+    pub karnaugh: KarnaughService,
+    #[allow(dead_code)]
+    pub ws_client: WsClientService,
 }
 
 impl fmt::Debug for Services {
@@ -45,6 +53,8 @@ impl fmt::Debug for Services {
             .field("storage", &self.storage)
             .field("servo", &self.servo)
             .field("rfid", &self.rfid)
+            .field("karnaugh", &self.karnaugh)
+            .field("ws_client", &self.ws_client)
             .finish_non_exhaustive()
     }
 }

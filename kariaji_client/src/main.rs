@@ -6,10 +6,12 @@ mod utils;
 use esp_idf_svc::hal::i2c::{I2cConfig, I2cDriver};
 use esp_idf_svc::hal::units::FromValueType;
 use services::http_server::HttpServerService;
+use services::karnaugh::KarnaughService;
 use services::rfid::RfidService;
 use services::servo::ServoService;
 use services::storage::StorageService;
 use services::wifi::WifiService;
+use services::ws_client::WsClientService;
 use services::{OledDisplay, Services};
 use sh1106::Builder;
 use state::StateManager;
@@ -25,6 +27,7 @@ pub fn main() -> anyhow::Result<()> {
     let wifi = WifiService::start(sys.modem, sys.sys_loop, sys.nvs)?;
     let http_server = HttpServerService::start(wifi.clone())?;
     let http_client = HttpClientService::start()?;
+    let ws_client = WsClientService::new();
     let i2c_config = I2cConfig::new()
         .baudrate(I2C_BAUDRATE_KHZ.kHz().into())
         .sda_enable_pullup(true)
@@ -41,6 +44,13 @@ pub fn main() -> anyhow::Result<()> {
         sys.pins.gpio26,
         sys.pins.gpio25,
     )?;
+    let karnaugh = KarnaughService::start(
+        sys.pins.gpio32,
+        sys.pins.gpio33,
+        sys.pins.gpio23,
+        sys.pins.gpio4,
+        sys.pins.gpio34,
+    )?;
     let services = Services {
         wifi,
         http_server,
@@ -49,14 +59,19 @@ pub fn main() -> anyhow::Result<()> {
         servo,
         rfid,
         http_client,
+        karnaugh,
+        ws_client,
     };
 
     let mut state_manager = StateManager::new(services);
     state_manager.add_state(state::State::Initial(Default::default()));
     // state_manager.add_state(state::State::ConnectStatic(Default::default()));
     // state_manager.add_state(state::State::Oled(Default::default()));
-    state_manager.add_state(state::State::ServoTest(Default::default()));
+    // state_manager.add_state(state::State::ServoTest(Default::default()));
     // state_manager.add_state(state::State::RfidTest(Default::default()));
+    // state_manager.add_state(state::State::Karnaugh(Default::default()));
+    state_manager.add_state(state::State::LedTest(Default::default()));
+    state_manager.add_state(state::State::BoxControl(Default::default()));
 
     loop {
         state_manager.step();

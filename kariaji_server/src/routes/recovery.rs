@@ -33,7 +33,7 @@ pub fn recovery_route() -> Router<AppState> {
 }
 
 pub async fn submit_recovery(
-    State(mut state): State<AppState>,
+    State(state): State<AppState>,
     User(ctx): User,
     Json(payload): Json<RecoveryRequest>,
 ) -> ApiRes<(StatusCode, Json<RecoveryResponse>)> {
@@ -78,6 +78,7 @@ pub async fn submit_recovery(
         );
 
         state.state.store(true, Ordering::Relaxed);
+        let _ = state.open_tx.send(());
 
         Ok((StatusCode::OK, Json(RecoveryResponse { kind: "recovery" })))
     } else {

@@ -5,7 +5,7 @@ edition = "2024"
 default-run = "kariaji_server"
 
 [dependencies]
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["ws"] }
 axum-extra = { version = "0.12.5", features = ["cookie", "typed-header"] }
 tokio = { version = "1.49.0", features = ["full"] }
 tower-http = { version = "0.6.8", features = ["cors", "trace"] }
