@@ -14,10 +14,11 @@ use crate::{
 
 const ENCRYPTION_KEY_CODE: &str = env!("ENCRYPTION_KEY_CODE");
 const BACKUP_RFID_UID: &str = env!("BACKUP_RFID_UID");
+const KARNAUGH_SKIP_RFID_UID: &str = env!("KARNAUGH_SKIP_RFID_UID");
 
-const SERVO1_CLOSED_DEG: u8 = 60;
-const SERVO1_OPEN_DEG: u8 = 120;
-const SERVO2_CLOSED_DEG: u8 = 0;
+const SERVO1_CLOSED_DEG: u8 = 0;
+const SERVO1_OPEN_DEG: u8 = 60;
+const SERVO2_CLOSED_DEG: u8 = 50;
 const SERVO2_OPEN_DEG: u8 = 90;
 
 const DEFAULT_KARNAUGH_STEP_MS: u64 = 300;
@@ -40,8 +41,7 @@ enum KarnaughStage {
 impl KarnaughStage {
     fn max_pattern(self) -> Option<u8> {
         match self {
-            Self::Puzzle1 => Some(9),
-            Self::Puzzle2 => Some(11),
+            Self::Puzzle1 | Self::Puzzle2 => Some(15),
             Self::Done => None,
         }
     }
@@ -91,6 +91,8 @@ pub struct GameState {
     current_pattern: u8,
     pass_checked: u8,
     pass_matched: u8,
+    puzzle2_checked: u8,
+    puzzle2_matched: u8,
     paused: bool,
     karnaugh_timer: Timer,
 
@@ -129,6 +131,8 @@ impl GameState {
             current_pattern: 0,
             pass_checked: 0,
             pass_matched: 0,
+            puzzle2_checked: 0,
+            puzzle2_matched: 0,
             paused: false,
             karnaugh_timer: Timer::new(Duration::from_millis(DEFAULT_KARNAUGH_STEP_MS)),
 
@@ -249,13 +253,17 @@ impl GameState {
     }
 
     fn handle_next(&mut self, services: &mut Services) {
+        self.advance_karnaugh(services, "Serial override");
+    }
+
+    fn advance_karnaugh(&mut self, services: &mut Services, source: &str) {
         match self.karnaugh_stage {
             KarnaughStage::Puzzle1 => {
-                info!("Serial override: marking Puzzle 1 solved");
+                info!("{source}: marking Puzzle 1 solved");
                 self.complete_puzzle1(services);
             }
             KarnaughStage::Puzzle2 => {
-                info!("Serial override: marking Puzzle 2 solved");
+                info!("{source}: marking Puzzle 2 solved");
                 self.complete_puzzle2(services);
             }
             KarnaughStage::Done => {
@@ -265,7 +273,11 @@ impl GameState {
     }
 
     fn log_status(&self, services: &Services) {
-        let total = self.karnaugh_stage.max_pattern().map(|m| m + 1).unwrap_or(0);
+        let total = self
+            .karnaugh_stage
+            .max_pattern()
+            .map(|m| m + 1)
+            .unwrap_or(0);
         let oled_mode = match self.oled_mode {
             OledMode::EncryptionCode => "EncryptionCode".to_owned(),
             OledMode::Message(idx) => format!("Message({idx})"),
@@ -313,56 +325,96 @@ impl GameState {
         };
 
         let bits = self.current_pattern;
-        let Some(expected) = self.karnaugh_stage.expected(bits) else {
-            return;
-        };
-
+        let a = u8::from((bits & 0b1000) != 0);
+        let b = u8::from((bits & 0b0100) != 0);
+        let c = u8::from((bits & 0b0010) != 0);
+        let d = u8::from((bits & 0b0001) != 0);
         let actual = services.karnaugh.read_result();
-        self.pass_checked += 1;
-        if actual == expected {
-            self.pass_matched += 1;
+
+        match self.karnaugh_stage.expected(bits) {
+            Some(expected) => {
+                self.pass_checked += 1;
+                if actual == expected {
+                    self.pass_matched += 1;
+                }
+
+                if verbose || actual != expected {
+                    if actual == expected {
+                        info!(
+                            "Karnaugh [{}] {bits:2} ({a}{b}{c}{d}) | Y={} (expected {}) OK",
+                            self.karnaugh_stage.label(),
+                            u8::from(actual),
+                            u8::from(expected)
+                        );
+                    } else {
+                        warn!(
+                            "Karnaugh [{}] {bits:2} ({a}{b}{c}{d}) | Y={} (expected {}) MISMATCH",
+                            self.karnaugh_stage.label(),
+                            u8::from(actual),
+                            u8::from(expected)
+                        );
+                    }
+                }
+            }
+            None => {
+                if verbose {
+                    info!(
+                        "Karnaugh [{}] {bits:2} ({a}{b}{c}{d}) | Y={} (don't-care)",
+                        self.karnaugh_stage.label(),
+                        u8::from(actual)
+                    );
+                }
+            }
         }
 
-        if verbose || actual != expected {
-            let a = u8::from((bits & 0b1000) != 0);
-            let b = u8::from((bits & 0b0100) != 0);
-            let c = u8::from((bits & 0b0010) != 0);
-            let d = u8::from((bits & 0b0001) != 0);
-            if actual == expected {
-                info!(
-                    "Karnaugh [{}] {bits:2} ({a}{b}{c}{d}) | Y={} (expected {}) OK",
-                    self.karnaugh_stage.label(),
-                    u8::from(actual),
-                    u8::from(expected)
-                );
-            } else {
-                warn!(
-                    "Karnaugh [{}] {bits:2} ({a}{b}{c}{d}) | Y={} (expected {}) MISMATCH",
-                    self.karnaugh_stage.label(),
-                    u8::from(actual),
-                    u8::from(expected)
-                );
+        if self.karnaugh_stage == KarnaughStage::Puzzle1 {
+            if let Some(p2_expected) = KarnaughStage::Puzzle2.expected(bits) {
+                self.puzzle2_checked += 1;
+                if actual == p2_expected {
+                    self.puzzle2_matched += 1;
+                }
             }
         }
 
         if bits >= max_pattern {
-            info!(
-                "Karnaugh pass complete [{}]: {}/{} matched",
-                self.karnaugh_stage.label(),
-                self.pass_matched,
-                self.pass_checked
-            );
-            if self.pass_checked > 0 && self.pass_matched == self.pass_checked {
-                match self.karnaugh_stage {
-                    KarnaughStage::Puzzle1 => self.complete_puzzle1(services),
-                    KarnaughStage::Puzzle2 => self.complete_puzzle2(services),
-                    KarnaughStage::Done => {}
+            if self.karnaugh_stage == KarnaughStage::Puzzle1 {
+                info!(
+                    "Karnaugh pass complete [{}]: {}/{} matched (Puzzle 2: {}/{})",
+                    self.karnaugh_stage.label(),
+                    self.pass_matched,
+                    self.pass_checked,
+                    self.puzzle2_matched,
+                    self.puzzle2_checked
+                );
+                if self.pass_checked > 0 && self.pass_matched == self.pass_checked {
+                    self.complete_puzzle1(services);
+                    return;
                 }
-                return;
+                if self.puzzle2_checked > 0 && self.puzzle2_matched == self.puzzle2_checked {
+                    info!(
+                        "Karnaugh Puzzle 2 detected directly! Activating Wi-Fi/HTTP server and jumping to Puzzle 2 completion."
+                    );
+                    self.activate_network(services);
+                    self.complete_puzzle2(services);
+                    return;
+                }
+            } else {
+                info!(
+                    "Karnaugh pass complete [{}]: {}/{} matched",
+                    self.karnaugh_stage.label(),
+                    self.pass_matched,
+                    self.pass_checked
+                );
+                if self.pass_checked > 0 && self.pass_matched == self.pass_checked {
+                    self.complete_puzzle2(services);
+                    return;
+                }
             }
 
             self.pass_checked = 0;
             self.pass_matched = 0;
+            self.puzzle2_checked = 0;
+            self.puzzle2_matched = 0;
             self.current_pattern = 0;
         } else {
             self.current_pattern += 1;
@@ -371,20 +423,26 @@ impl GameState {
         self.drive_current_pattern(services);
     }
 
-    fn complete_puzzle1(&mut self, services: &mut Services) {
-        info!("Karnaugh Puzzle 1 solved! Activating Wi-Fi and HTTP server.");
-
+    fn activate_network(&self, services: &mut Services) {
         if let Err(err) = services.wifi.activate() {
             warn!("GameState: failed to activate Wi-Fi: {err:?}");
         }
         if let Err(err) = services.http_server.ensure_started() {
             warn!("GameState: failed to start HTTP server: {err:?}");
         }
+    }
+
+    fn complete_puzzle1(&mut self, services: &mut Services) {
+        info!("Karnaugh Puzzle 1 solved! Activating Wi-Fi and HTTP server.");
+
+        self.activate_network(services);
 
         self.karnaugh_stage = KarnaughStage::Puzzle2;
         self.current_pattern = 0;
         self.pass_checked = 0;
         self.pass_matched = 0;
+        self.puzzle2_checked = 0;
+        self.puzzle2_matched = 0;
         self.paused = false;
         self.drive_current_pattern(services);
         self.karnaugh_timer.reset();
@@ -397,6 +455,10 @@ impl GameState {
         self.open_front_latch(services);
         self.enable_oled_code();
         self.karnaugh_stage = KarnaughStage::Done;
+        self.pass_checked = 0;
+        self.pass_matched = 0;
+        self.puzzle2_checked = 0;
+        self.puzzle2_matched = 0;
         self.paused = false;
         self.turn_off_karnaugh_leds(services);
     }
@@ -423,6 +485,69 @@ impl GameState {
             self.box_opened = true;
             info!("GameState: main box latch (servo 1) opened ({SERVO1_OPEN_DEG} deg)");
         }
+    }
+
+    fn step_rfid_override(&mut self, services: &mut Services) {
+        if self.box_opened {
+            info!("RFID stepper (step 4): resetting servos, OLED, and Karnaugh puzzles");
+            self.reset_game(services);
+            return;
+        }
+
+        match self.karnaugh_stage {
+            KarnaughStage::Puzzle1 => {
+                info!("RFID stepper (step 1): marking Puzzle 1 solved");
+                self.complete_puzzle1(services);
+            }
+            KarnaughStage::Puzzle2 => {
+                info!("RFID stepper (step 2): marking Puzzle 2 solved");
+                self.complete_puzzle2(services);
+            }
+            KarnaughStage::Done => {
+                info!("RFID stepper (step 3): opening main box servo as well");
+                self.open_box_fully(services);
+            }
+        }
+    }
+
+    fn reset_game(&mut self, services: &mut Services) {
+        if let Err(err) = services
+            .servo
+            .set_both_angles(SERVO1_CLOSED_DEG, SERVO2_CLOSED_DEG)
+        {
+            warn!("GameState: failed to close servos on reset: {err:?}");
+        } else {
+            info!(
+                "GameState: servos closed (servo1={SERVO1_CLOSED_DEG} deg, servo2={SERVO2_CLOSED_DEG} deg)"
+            );
+        }
+
+        self.front_latch_opened = false;
+        self.box_opened = false;
+        self.next_message_idx = 0;
+
+        if self.oled_initialized {
+            services.oled.clear();
+            if let Err(err) = services.oled.flush() {
+                warn!("GameState: failed to clear OLED on reset: {err:?}");
+            }
+        }
+        self.oled_enabled = false;
+        self.oled_dirty = false;
+        self.oled_mode = OledMode::EncryptionCode;
+
+        let _ = services.ws_client.take_open_requested();
+
+        self.karnaugh_stage = KarnaughStage::Puzzle1;
+        self.current_pattern = 0;
+        self.pass_checked = 0;
+        self.pass_matched = 0;
+        self.puzzle2_checked = 0;
+        self.puzzle2_matched = 0;
+        self.paused = false;
+        self.drive_current_pattern(services);
+        self.karnaugh_timer.reset();
+        info!("GameState: reset complete; back to {}", self.karnaugh_stage.label());
     }
 
     fn open_box_fully(&mut self, services: &mut Services) {
@@ -487,12 +612,17 @@ impl GameState {
         self.rfid_last_uid = Some(card.uid);
         info!("GameState: RFID card tapped UID = {uid_hex}");
 
+        if uid_matches(&uid_hex, KARNAUGH_SKIP_RFID_UID) {
+            self.step_rfid_override(services);
+            return;
+        }
+
         if !self.box_opened {
-            if uid_matches_backup(&uid_hex) {
+            if uid_matches(&uid_hex, BACKUP_RFID_UID) {
                 info!("Backup RFID card recognized! Opening box immediately.");
                 self.open_box_fully(services);
             } else {
-                info!("Ignoring non-backup RFID card while box is closed.");
+                info!("Ignoring unrecognized RFID card while box is closed.");
             }
             return;
         }
@@ -503,7 +633,10 @@ impl GameState {
             self.oled_enabled = true;
             self.oled_mode = OledMode::Message(idx);
             self.oled_dirty = true;
-            info!("GameState: displaying RFID message {idx}: {}", RFID_MESSAGES[idx]);
+            info!(
+                "GameState: displaying RFID message {idx}: {}",
+                RFID_MESSAGES[idx]
+            );
         }
     }
 
@@ -585,8 +718,8 @@ fn normalize_uid(uid: &str) -> String {
         .collect()
 }
 
-fn uid_matches_backup(uid_hex: &str) -> bool {
-    let expected = normalize_uid(BACKUP_RFID_UID);
+fn uid_matches(uid_hex: &str, configured_uid: &str) -> bool {
+    let expected = normalize_uid(configured_uid);
     !expected.is_empty() && normalize_uid(uid_hex) == expected
 }
 
@@ -597,7 +730,9 @@ fn print_help() {
     info!("  pause         -> freeze automatic Karnaugh LED sweep");
     info!("  resume        -> resume automatic Karnaugh LED sweep");
     info!("  step          -> advance 1 Karnaugh pattern while paused");
-    info!("  speed <ms>    -> set Karnaugh sweep interval ({MIN_KARNAUGH_STEP_MS}..={MAX_KARNAUGH_STEP_MS} ms)");
+    info!(
+        "  speed <ms>    -> set Karnaugh sweep interval ({MIN_KARNAUGH_STEP_MS}..={MAX_KARNAUGH_STEP_MS} ms)"
+    );
     info!("  open          -> force-open both latches and start OLED");
     info!("  help | ?      -> show this help");
 }
@@ -635,4 +770,3 @@ fn parse_command(line: &str) -> Option<GameCommand> {
         }
     }
 }
-

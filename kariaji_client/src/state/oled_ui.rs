@@ -17,11 +17,12 @@ const LINE_HEIGHT: i32 = 10;
 /// Sample Hungarian messages shown sequentially on the OLED after the box is opened
 /// each time an RFID card is scanned. Replace these strings with final game content later.
 pub const RFID_MESSAGES: &[&str] = &[
-    "1. minta üzenet: Sikeresen kinyitottad a dobozt!",
-    "2. minta üzenet: Árvíztűrő tükörfúrógép teszt.",
-    "3. minta üzenet: Érintsd újra a kártyát a következőhöz.",
-    "4. minta üzenet: Őszi úton űrrepülő száll.",
-    "5. minta üzenet: Vége a mintalistának, elölről indul!",
+    "Kajáljunk valahol. Te mondod meg hol.",
+    "Színház, válassz valamit!",
+    "Koktélozzunk egyet!",
+    "Válassz egy játékot! Végigjátsszuk. Bármi lehet.",
+    "Pizza kupon, mondd meg mikor legyen. van 4db-od.",
+    "Főzök neked valamit. Válassz 3 fogást!",
 ];
 
 /// Draws the encryption code as large as possible on the 128x64 OLED.
@@ -30,10 +31,7 @@ pub fn draw_encryption_code(display: &mut OledDisplay, code: &str) {
     display.clear();
     let trimmed = code.trim();
 
-    if !trimmed.is_empty()
-        && trimmed.len() <= 8
-        && trimmed.bytes().all(|b| b.is_ascii_digit())
-    {
+    if !trimmed.is_empty() && trimmed.len() <= 8 && trimmed.bytes().all(|b| b.is_ascii_digit()) {
         draw_large_digits(display, trimmed);
         return;
     }
@@ -101,15 +99,7 @@ fn segment_mask(digit: u8) -> u8 {
     }
 }
 
-fn draw_seven_segment(
-    display: &mut OledDisplay,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    t: i32,
-    mask: u8,
-) {
+fn draw_seven_segment(display: &mut OledDisplay, x: i32, y: i32, w: i32, h: i32, t: i32, mask: u8) {
     let fill = PrimitiveStyle::with_fill(BinaryColor::On);
     let mid_y = y + (h - t) / 2;
     let top_h = (mid_y - y) + t;
@@ -232,4 +222,3 @@ fn split_chars(word: &str, max_cols: usize) -> Vec<String> {
     }
     chunks
 }
-

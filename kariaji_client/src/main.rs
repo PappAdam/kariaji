@@ -64,11 +64,11 @@ pub fn main() -> anyhow::Result<()> {
     };
 
     let mut state_manager = StateManager::new(services);
-    // state_manager.add_state(state::State::Game(Default::default()));
+    state_manager.add_state(state::State::Game(Default::default()));
     // state_manager.add_state(state::State::Initial(Default::default()));
     // state_manager.add_state(state::State::ConnectStatic(Default::default()));
     // state_manager.add_state(state::State::Oled(Default::default()));
-    state_manager.add_state(state::State::ServoTest(Default::default()));
+    // state_manager.add_state(state::State::ServoTest(Default::default()));
     // state_manager.add_state(state::State::RfidTest(Default::default()));
     // state_manager.add_state(state::State::Karnaugh(Default::default()));
     // state_manager.add_state(state::State::LedTest(Default::default()));

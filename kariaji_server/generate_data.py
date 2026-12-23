@@ -39,8 +39,8 @@ def load_env_file(env_path: Path) -> dict[str, str]:
 
 
 ENV_VARS = load_env_file(Path(__file__).resolve().parent / ".env")
-ENCRYPTION_KEY_CODE = ENV_VARS.get("ENCRYPTION_KEY_CODE", "654321").strip()
-RECOVERY_CODE = ENV_VARS.get("RECOVERY_CODE", "123456").strip()
+ENCRYPTION_KEY_CODE = ENV_VARS.get("ENCRYPTION_KEY_CODE", "985655").strip()
+RECOVERY_CODE = ENV_VARS.get("RECOVERY_CODE", "298253").strip()
 
 # Editable list of code types used in encrypted admin messages (keep snake_case naming).
 CODE_TYPES = [
