@@ -57,13 +57,36 @@ impl fmt::Debug for WifiService {
 }
 
 impl WifiService {
-    pub fn start(
+    /// Creates a dormant Wi-Fi service without starting the radio until `activate()` is called.
+    pub fn new(
         modem: Modem<'static>,
         sys_loop: EspSystemEventLoop,
         nvs: EspDefaultNvsPartition,
     ) -> anyhow::Result<Self> {
-        let mut wifi =
+        let wifi =
             BlockingWifi::wrap(EspWifi::new(modem, sys_loop.clone(), Some(nvs))?, sys_loop)?;
+
+        info!("WifiService initialized (dormant until activated)");
+
+        Ok(Self {
+            wifi: Arc::new(Mutex::new(wifi)),
+            connected: Arc::new(AtomicBool::new(false)),
+            started: Arc::new(AtomicBool::new(false)),
+            sta_ip: Arc::new(Mutex::new(None)),
+        })
+    }
+
+    /// Starts Wi-Fi in AP or Mixed (saved STA + AP) mode if it is not already started.
+    pub fn activate(&self) -> anyhow::Result<()> {
+        let mut wifi = self
+            .wifi
+            .lock()
+            .map_err(|_| anyhow!("Wi-Fi lock poisoned"))?;
+
+        if wifi.is_started().unwrap_or(false) {
+            self.started.store(true, Ordering::Relaxed);
+            return Ok(());
+        }
 
         connect_wifi(&mut wifi)?;
 
@@ -75,12 +98,13 @@ impl WifiService {
             None
         };
 
-        Ok(Self {
-            wifi: Arc::new(Mutex::new(wifi)),
-            connected: Arc::new(AtomicBool::new(is_connected)),
-            started: Arc::new(AtomicBool::new(is_started)),
-            sta_ip: Arc::new(Mutex::new(sta_ip)),
-        })
+        self.started.store(is_started, Ordering::Relaxed);
+        self.connected.store(is_connected, Ordering::Relaxed);
+        if let Ok(mut ip_guard) = self.sta_ip.lock() {
+            *ip_guard = sta_ip;
+        }
+
+        Ok(())
     }
 
     pub fn is_connected(&self) -> bool {
@@ -225,13 +249,10 @@ fn default_ap_config() -> AccessPointConfiguration {
 fn connect_wifi(wifi: &mut BlockingWifi<EspWifi<'static>>) -> anyhow::Result<()> {
     let wifi_configuration = match wifi.get_configuration() {
         Ok(wifi::Configuration::Client(sta)) if !sta.ssid.is_empty() => {
-            wifi::Configuration::Client(sta)
+            wifi::Configuration::Mixed(sta, default_ap_config())
         }
-        Ok(wifi::Configuration::Mixed(sta, ap)) if !sta.ssid.is_empty() => {
-            wifi::Configuration::Mixed(sta, ap)
-        }
-        Ok(wifi::Configuration::AccessPoint(ap)) if !ap.ssid.is_empty() => {
-            wifi::Configuration::AccessPoint(ap)
+        Ok(wifi::Configuration::Mixed(sta, _)) if !sta.ssid.is_empty() => {
+            wifi::Configuration::Mixed(sta, default_ap_config())
         }
         _ => wifi::Configuration::AccessPoint(default_ap_config()),
     };
@@ -241,10 +262,7 @@ fn connect_wifi(wifi: &mut BlockingWifi<EspWifi<'static>>) -> anyhow::Result<()>
     wifi.start()?;
     info!("Wifi started");
 
-    let has_sta = matches!(
-        wifi_configuration,
-        wifi::Configuration::Client(_) | wifi::Configuration::Mixed(_, _)
-    );
+    let has_sta = matches!(wifi_configuration, wifi::Configuration::Mixed(_, _));
 
     if has_sta {
         if let Err(err) = wifi.connect().and_then(|()| wifi.wait_netif_up()) {

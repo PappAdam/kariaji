@@ -204,6 +204,27 @@
             serverResp.className = "status-line" + (kind ? " " + kind : "");
         }
 
+        function statusKindFor(adminStatus) {
+            if (adminStatus === "available") return "ok";
+            if (adminStatus === "none_available" || adminStatus === "error") return "err";
+            return "";
+        }
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            try {
+                const resp = await fetch("/status", {
+                    headers: { Accept: "application/json" },
+                });
+                if (!resp.ok) return;
+                const data = await resp.json();
+                if (data.connected && data.message) {
+                    setStatus(`> ${data.message}`, statusKindFor(data.admin_status));
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
         theForm.addEventListener("submit", async (e) => {
             e.preventDefault();
 
@@ -222,8 +243,13 @@
                     },
                     body: JSON.stringify(entries),
                 });
-                const text = await resp.text();
-                setStatus(`> ${text}`, resp.ok ? "ok" : "err");
+                if (resp.ok) {
+                    const data = await resp.json();
+                    setStatus(`> ${data.message}`, statusKindFor(data.admin_status));
+                } else {
+                    const text = await resp.text();
+                    setStatus(`> ${text}`, "err");
+                }
             } catch (err) {
                 console.error(err);
                 setStatus("> hálózati hiba: az eszköz nem érhető el.", "err");

@@ -1,14 +1,56 @@
 from typing_extensions import List, Tuple
 from concurrent.futures import ProcessPoolExecutor
 from argon2 import PasswordHasher
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from uuid import uuid4
+import base64
+import calendar
 import unicodedata
 import datetime
+import hashlib
 import math
+import os
 from pathlib import Path
 import random
+import secrets
 
 from sentence_generator import general_mondat, load_lines
+
+
+def load_env_file(env_path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if env_path.exists():
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key:
+                values[key] = value
+    for key in list(values.keys()):
+        if key in os.environ:
+            values[key] = os.environ[key]
+    for key in ("ENCRYPTION_KEY_CODE", "RECOVERY_CODE"):
+        if key in os.environ:
+            values[key] = os.environ[key]
+    return values
+
+
+ENV_VARS = load_env_file(Path(__file__).resolve().parent / ".env")
+ENCRYPTION_KEY_CODE = ENV_VARS.get("ENCRYPTION_KEY_CODE", "654321").strip()
+RECOVERY_CODE = ENV_VARS.get("RECOVERY_CODE", "123456").strip()
+
+# Editable list of code types used in encrypted admin messages (keep snake_case naming).
+CODE_TYPES = [
+    "recovery_code",
+    "backup_code",
+    "maintenance_code",
+    "override_code",
+]
+
+ANCHOR_DATE = datetime.date(2024, 7, 8)
 
 csaladnevek = [n.lower().capitalize() for n in load_lines("csaladnevek", skip_header=True)]
 keresztnevek = load_lines("keresztnevek")
@@ -67,7 +109,7 @@ current_time = start
 user_created = [None for _ in range(user_count)]
 
 pw_matches = [None for i in range(user_count)]
-possible_pw = ["V-unio-delta-v", "kőrözött-túró", "Pikatchu", "Csikicsoki", "Csokicsiki", "Nemtudomxd", "FOGADDMAREL", "Suresurejolesz", "Ketlepcsoskaleidoszkop", "Kentaurlábbeli"]
+possible_pw = ["Csikicsoki", "Csokicsiki", "heytheregirl", "candystore", "bigfun"]
 
 messages = []
 
@@ -160,7 +202,7 @@ incident_messages = [
         17,
         incident_admin_idx,
         incident_user_idx,
-        "Az ujban csak a 0 es 11 kozti szamok legyenek igazak, ha azok: 1, 2, 3, 8. Kell segítség ezen kívül?",
+        "Az ujban csak a 0 es 11 kozti szamok legyenek igazak, ha azok: 1, 2, 3, 8. A maradékot meg a dobozka.duckdns.org oldalon meg tudod oldani. Kell segítség ezen kívül?",
     ),
     (
         20,
@@ -215,6 +257,172 @@ else:
     password = password + "".join(map(str, range(increment_start, increment_start + incremet_len)))
 
 
+def derive_key(key_str: str) -> bytes:
+    return hashlib.sha256(key_str.encode("utf-8")).digest()
+
+
+def encrypt_message(key_str: str, plaintext: str) -> str:
+    nonce = os.urandom(12)
+    ct = ChaCha20Poly1305(derive_key(key_str)).encrypt(nonce, plaintext.encode("utf-8"), None)
+    data_b64 = base64.b64encode(ct).decode("ascii")
+    return f"[ENC] alg=chacha20poly1305 kdf=sha256 nonce={nonce.hex()} data={data_b64}"
+
+
+def random_fake_code(forbidden: str) -> str:
+    while True:
+        code = f"{random.randint(0, 999999):06d}"
+        if code != forbidden:
+            return code
+
+
+def pick_admin_pair(ts: datetime.datetime) -> Tuple[int, int]:
+    eligible = [
+        idx for idx in admin_idx
+        if user_created[idx] is not None and user_created[idx] <= ts
+    ]
+    pool = eligible if len(eligible) >= 2 else admin_idx
+    if len(pool) >= 2:
+        a, b = random.sample(pool, 2)
+        return a, b
+    return pool[0], pool[0]
+
+
+def generate_encrypted_schedule(
+    range_start: datetime.datetime,
+    range_end: datetime.datetime,
+) -> Tuple[datetime.datetime, List[datetime.datetime]]:
+    anchor_ts = datetime.datetime(
+        ANCHOR_DATE.year,
+        ANCHOR_DATE.month,
+        ANCHOR_DATE.day,
+        random.randint(8, 18),
+        random.randint(0, 59),
+        random.randint(0, 59),
+    )
+
+    timestamps: List[datetime.datetime] = []
+    year, month = range_start.year, range_start.month
+    end_ym = (range_end.year, range_end.month)
+
+    while (year, month) <= end_ym:
+        last_day = calendar.monthrange(year, month)[1]
+        month_start = datetime.datetime(year, month, 1, 0, 0, 0)
+        month_end = datetime.datetime(year, month, last_day, 23, 59, 59)
+        win_start = max(month_start, range_start)
+        win_end = min(month_end, range_end)
+
+        if win_start < win_end:
+            span_secs = int((win_end - win_start).total_seconds())
+            count = random.randint(3, 4)
+
+            if (year, month) == (ANCHOR_DATE.year, ANCHOR_DATE.month):
+                timestamps.append(anchor_ts)
+                needed = count - 1
+                added = 0
+                while added < needed:
+                    candidate = win_start + datetime.timedelta(seconds=random.randint(0, span_secs))
+                    if candidate.date() != ANCHOR_DATE:
+                        timestamps.append(candidate)
+                        added += 1
+            else:
+                for _ in range(count):
+                    timestamps.append(
+                        win_start + datetime.timedelta(seconds=random.randint(0, span_secs))
+                    )
+
+        if month == 12:
+            year += 1
+            month = 1
+        else:
+            month += 1
+
+    timestamps.sort()
+    deduped: List[datetime.datetime] = []
+    for ts in timestamps:
+        is_anchor = ts == anchor_ts
+        if deduped and ts <= deduped[-1]:
+            ts = deduped[-1] + datetime.timedelta(seconds=1)
+        if not is_anchor and ts.date() == ANCHOR_DATE:
+            ts = datetime.datetime(ANCHOR_DATE.year, ANCHOR_DATE.month, ANCHOR_DATE.day + 1, 0, 0, 0)
+            if deduped and ts <= deduped[-1]:
+                ts = deduped[-1] + datetime.timedelta(seconds=1)
+        deduped.append(ts)
+
+    deduped.sort()
+    return anchor_ts, deduped
+
+
+def append_encrypted_messages() -> dict[str, object]:
+    enc_end_ts = datetime.datetime.now() - datetime.timedelta(hours=4)
+    anchor_ts, all_ts = generate_encrypted_schedule(start, enc_end_ts)
+
+    pre_anchor_ts = [ts for ts in all_ts if ts < anchor_ts]
+    post_anchor_ts = [ts for ts in all_ts if ts >= anchor_ts]
+    assert post_anchor_ts and post_anchor_ts[0] == anchor_ts, "Anchor timestamp missing from post-anchor schedule"
+
+    # Pre-anchor chain (unrelated unknown keys) so 2024-07-08 must be located as the anchor.
+    current_key = secrets.token_hex(8)
+    for ts in pre_anchor_ts:
+        code_type = random.choice(CODE_TYPES)
+        code = random_fake_code(RECOVERY_CODE)
+        next_key = secrets.token_hex(8)
+        plaintext = f"{code_type}: {code}\nnext_key: {next_key}"
+        enc = encrypt_message(current_key, plaintext)
+        sender_i, recipient_i = pick_admin_pair(ts)
+        messages.append((ts, enc, sender_i, recipient_i))
+        current_key = next_key
+
+    # In-DB log clue hinting that the encryption key was synced on 2024-07-08.
+    sync_admin, _ = pick_admin_pair(anchor_ts)
+    sync_log_ts = anchor_ts - datetime.timedelta(minutes=random.randint(1, 10))
+    logs.append((sync_log_ts, "Box encryption key synced", sync_admin))
+
+    # Post-anchor chain starting at 2024-07-08 with ENCRYPTION_KEY_CODE.
+    post_code_types: List[str] = [random.choice(CODE_TYPES[1:])]
+    for _ in range(1, len(post_anchor_ts)):
+        post_code_types.append(random.choice(CODE_TYPES))
+
+    if len(post_code_types) >= 3:
+        tail_start = max(1, len(post_code_types) - 5)
+        if "recovery_code" not in post_code_types[tail_start:]:
+            post_code_types[random.randint(tail_start, len(post_code_types) - 1)] = "recovery_code"
+
+        recovery_positions = [i for i, ct in enumerate(post_code_types) if ct == "recovery_code"]
+        if len(recovery_positions) < 2:
+            earlier_candidates = [i for i in range(1, len(post_code_types)) if i not in recovery_positions]
+            if earlier_candidates:
+                post_code_types[random.choice(earlier_candidates)] = "recovery_code"
+
+    latest_recovery_idx = max(i for i, ct in enumerate(post_code_types) if ct == "recovery_code")
+    fake_recovery_count = 0
+    real_recovery_ts: datetime.datetime | None = None
+
+    current_key = ENCRYPTION_KEY_CODE
+    for i, (ts, code_type) in enumerate(zip(post_anchor_ts, post_code_types)):
+        if i == latest_recovery_idx:
+            code = RECOVERY_CODE
+            real_recovery_ts = ts
+        else:
+            code = random_fake_code(RECOVERY_CODE)
+            if code_type == "recovery_code":
+                fake_recovery_count += 1
+
+        next_key = secrets.token_hex(8)
+        plaintext = f"{code_type}: {code}\nnext_key: {next_key}"
+        enc = encrypt_message(current_key, plaintext)
+        sender_i, recipient_i = pick_admin_pair(ts)
+        messages.append((ts, enc, sender_i, recipient_i))
+        current_key = next_key
+
+    return {
+        "anchor_ts": anchor_ts,
+        "pre_count": len(pre_anchor_ts),
+        "post_count": len(post_anchor_ts),
+        "fake_recovery_count": fake_recovery_count,
+        "real_recovery_ts": real_recovery_ts,
+    }
+
+
 def make_password_hasher() -> PasswordHasher:
     # Fast Argon2id params (m=8 KiB, t=1, p=1) so brute-forcing remains feasible while staying Argon2id-compatible.
     return PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
@@ -256,6 +464,10 @@ def generate_passowrd() -> str:
 
 
 if __name__ == "__main__":
+    enc_summary = append_encrypted_messages()
+    messages.sort(key=lambda m: m[0])
+    logs.sort(key=lambda l: l[0])
+
     seen_emails: set[str] = set()
     user_emails = [generate_email_from_name(i, seen_emails) for i in range(user_count)]
 
@@ -329,3 +541,12 @@ if __name__ == "__main__":
     migration_path.write_text("\n".join(lines), encoding="utf-8")
     print(f"Wrote {migration_path} ({len(users)} users, {len(messages)} messages, {len(logs)} logs)")
     print(f"Target admin: {user_emails[admin_i]} / {password}")
+    print(
+        f"Encrypted messages: {enc_summary['pre_count']} pre-anchor, "
+        f"{enc_summary['post_count']} post-anchor "
+        f"(anchor={fmt_ts(enc_summary['anchor_ts'])})"
+    )
+    print(
+        f"Recovery codes (post-anchor): {enc_summary['fake_recovery_count']} fake, "
+        f"real={RECOVERY_CODE} at {fmt_ts(enc_summary['real_recovery_ts'])}"
+    )

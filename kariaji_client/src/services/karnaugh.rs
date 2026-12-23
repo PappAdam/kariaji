@@ -95,12 +95,14 @@ impl KarnaughService {
         Ok(self.read_result())
     }
 
-    /// Checks all 16 (A, B, C, D) bit combinations against the expected 4-input closure.
+    /// Checks all non-don't-care (A, B, C, D) bit combinations against the expected closure.
+    /// Returning `None` skips the combination as a don't-care.
     pub fn check<F>(&mut self, mut expected_fn: F) -> anyhow::Result<bool>
     where
-        F: FnMut(bool, bool, bool, bool) -> bool,
+        F: FnMut(bool, bool, bool, bool) -> Option<bool>,
     {
         let mut passed = 0u8;
+        let mut checked = 0u8;
 
         for bits in 0u8..16 {
             let a = (bits & 0b1000) != 0;
@@ -108,8 +110,12 @@ impl KarnaughService {
             let c = (bits & 0b0010) != 0;
             let d = (bits & 0b0001) != 0;
 
+            let Some(expected) = expected_fn(a, b, c, d) else {
+                continue;
+            };
+
+            checked += 1;
             let actual = self.eval(a, b, c, d)?;
-            let expected = expected_fn(a, b, c, d);
 
             if actual == expected {
                 passed += 1;
@@ -127,7 +133,7 @@ impl KarnaughService {
         }
 
         self.set_bits(false, false, false, false)?;
-        info!("Karnaugh check: {passed}/16 cases matched");
-        Ok(passed == 16)
+        info!("Karnaugh check: {passed}/{checked} cases matched");
+        Ok(checked > 0 && passed == checked)
     }
 }

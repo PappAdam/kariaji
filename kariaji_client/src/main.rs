@@ -24,9 +24,9 @@ pub fn main() -> anyhow::Result<()> {
     let sys = system::init()?;
 
     let storage = StorageService::new(sys.nvs.clone())?;
-    let wifi = WifiService::start(sys.modem, sys.sys_loop, sys.nvs)?;
-    let http_server = HttpServerService::start(wifi.clone())?;
+    let wifi = WifiService::new(sys.modem, sys.sys_loop, sys.nvs)?;
     let http_client = HttpClientService::start()?;
+    let http_server = HttpServerService::new(wifi.clone(), http_client.clone());
     let ws_client = WsClientService::new();
     let i2c_config = I2cConfig::new()
         .baudrate(I2C_BAUDRATE_KHZ.kHz().into())
@@ -64,16 +64,18 @@ pub fn main() -> anyhow::Result<()> {
     };
 
     let mut state_manager = StateManager::new(services);
-    state_manager.add_state(state::State::Initial(Default::default()));
+    // state_manager.add_state(state::State::Game(Default::default()));
+    // state_manager.add_state(state::State::Initial(Default::default()));
     // state_manager.add_state(state::State::ConnectStatic(Default::default()));
     // state_manager.add_state(state::State::Oled(Default::default()));
-    // state_manager.add_state(state::State::ServoTest(Default::default()));
+    state_manager.add_state(state::State::ServoTest(Default::default()));
     // state_manager.add_state(state::State::RfidTest(Default::default()));
     // state_manager.add_state(state::State::Karnaugh(Default::default()));
-    state_manager.add_state(state::State::LedTest(Default::default()));
-    state_manager.add_state(state::State::BoxControl(Default::default()));
+    // state_manager.add_state(state::State::LedTest(Default::default()));
+    // state_manager.add_state(state::State::BoxControl(Default::default()));
 
     loop {
         state_manager.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }

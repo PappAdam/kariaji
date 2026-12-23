@@ -41,6 +41,15 @@ impl Timer {
     pub fn reset(&mut self) {
         self.started_at = None;
     }
+
+    pub fn set_duration(&mut self, duration: Duration) {
+        self.duration = duration;
+        self.started_at = None;
+    }
+
+    pub fn duration(&self) -> Duration {
+        self.duration
+    }
 }
 
 /// Spawns a background thread reading lines from UART0 and passing each trimmed non-empty line to `on_line`.

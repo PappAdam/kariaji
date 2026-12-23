@@ -1,8 +1,10 @@
 pub mod box_control;
 pub mod connect_static;
+pub mod game;
 pub mod karnaugh;
 pub mod led_test;
 pub mod oled;
+pub mod oled_ui;
 pub mod rfid_test;
 pub mod servo_test;
 pub mod startup;
@@ -10,6 +12,7 @@ pub mod startup;
 use enum_dispatch::enum_dispatch;
 
 use self::box_control::BoxControlState;
+use self::game::GameState;
 use self::karnaugh::KarnaughState;
 use self::led_test::LedTestState;
 use self::oled::OledState;
@@ -305,7 +308,9 @@ pub enum State {
     Karnaugh(KarnaughState),
     #[allow(dead_code)]
     LedTest(LedTestState),
+    #[allow(dead_code)]
     BoxControl(BoxControlState),
+    Game(GameState),
 }
 
 #[enum_dispatch(State)]

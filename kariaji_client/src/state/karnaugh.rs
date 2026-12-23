@@ -50,7 +50,7 @@ impl StateTypeTrait for KarnaughState {
             .resources
             .services
             .karnaugh
-            .check(|a, b, c, d| Self::expected_output(a, b, c, d))
+            .check(|a, b, c, d| Some(Self::expected_output(a, b, c, d)))
         {
             Ok(true) => {
                 self.solved = true;
